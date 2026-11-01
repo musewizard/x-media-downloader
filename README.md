@@ -1,0 +1,32 @@
+# X 视频 / GIF 下载
+
+[English](README.en.md)
+
+给 X（Twitter）的推文「⋯」菜单加一项，点了直接跳到 twittervideodownloader，链接自动填好并提交。
+
+只在推文含视频或 GIF 时出现，其他推文的菜单和原来一样。
+
+## 安装
+
+1. 浏览器装 [Tampermonkey]()
+2. 打开 [x-media-downloader.user.js](https://raw.githubusercontent.com/musewizard/x-media-downloader/main/x-media-downloader.user.js)，点安装
+
+## 说明
+
+菜单项是克隆原生菜单项改的，字体、间距、hover 都沿用 X 自己的 class，只换了图标路径和文字，没有自绘 UI。
+
+实现上几个值得记的点：
+
+- 视频在未播放状态下不挂载 `<video>`，只渲染封面加播放按钮，所以判断媒体时把 `[data-testid="playButton"]` 也算进去
+- 菜单容器没有稳定的 testid，靠图标聚集程度和相对「⋯」按钮的距离来定位
+- 下载站是 POST 表单，没法用 URL 预填，所以脚本同时匹配了它的域名，在那边读参数、填表、提交
+
+## 已知限制
+
+- X 改版后菜单项可能不再出现，需要调整 `findMenuContainer()` 里的尺寸和距离阈值
+- 需要登录状态，未登录时取不到推文链接
+- 只支持 x.com 和 twitter.com
+
+## License
+
+MIT

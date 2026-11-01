@@ -1,0 +1,378 @@
+// ==UserScript==
+// @name         X 视频/GIF 一键下载（跳转 twittervideodownloader）
+// @namespace    local.x-media-downloader
+// @version      2.0.0
+// @description  在 X（Twitter）推文「⋯」菜单里加一项「下载视频 / GIF」，仅当该推文含视频或 GIF 时出现；点击自动打开 twittervideodownloader.com 并填好这条推文的链接
+// @author       -
+// @match        https://x.com/*
+// @match        https://twitter.com/*
+// @match        https://mobile.x.com/*
+// @match        https://mobile.twitter.com/*
+// @match        https://twittervideodownloader.com/*
+// @run-at       document-idle
+// @grant        GM_setClipboard
+// @noframes
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  var DOWNLOADER_HOST = 'twittervideodownloader.com';
+  var PARAM = 'xdl';
+
+  /* =========================================================
+   * 下载站：读取链接 → 填表 → 提交
+   * =======================================================*/
+  if (location.hostname.replace(/^www\./, '') === DOWNLOADER_HOST) {
+    autoFillDownloader();
+    return;
+  }
+
+  function autoFillDownloader() {
+    var tweetUrl = '';
+    try {
+      tweetUrl = new URL(location.href).searchParams.get(PARAM) || '';
+    } catch (e) {}
+    if (!tweetUrl) return;
+
+    // 清掉地址栏参数，避免刷新后重复提交
+    try {
+      var u = new URL(location.href);
+      u.searchParams.delete(PARAM);
+      history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
+    } catch (e) {}
+
+    var tries = 0;
+    (function attempt() {
+      var input = document.getElementById('tweetURL');
+      var form = document.getElementById('myForm');
+      if (input && form) {
+        input.focus();
+        input.value = tweetUrl;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        setTimeout(function () {
+          var btn = document.getElementById('submitBtn');
+          if (btn) btn.click();
+          else if (form.requestSubmit) form.requestSubmit();
+          else form.submit();
+        }, 250);
+        return;
+      }
+      if (++tries < 60) setTimeout(attempt, 200);
+    })();
+  }
+
+  /* =========================================================
+   * X 端：往「⋯」菜单里注入一项
+   * =======================================================*/
+  var ITEM_ATTR = 'data-xdl-item';
+
+  var pendingArticle = null;
+  var pendingAt = 0;
+  var injectedThisClick = false;
+  var pollTimer = 0;
+  var lastTriggerBtn = null;
+  var aliveContainers = [];
+  var scanScheduled = false;
+
+  /* ---------- 1. 捕获「⋯」点击 ---------- */
+  var TRIGGER_SEL = [
+    '[data-testid="caret"]',
+    '[aria-label="More"]',
+    '[aria-label="更多"]',
+    '[aria-label="More options"]',
+    '[aria-label="更多选项"]'
+  ].join(',');
+
+  function onTrigger(e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var btn = t.closest(TRIGGER_SEL);
+    if (!btn) return;
+
+    var art =
+      btn.closest('article[data-testid="tweet"]') ||
+      btn.closest('article') ||
+      btn.closest('[data-testid="cellInnerDiv"]');
+    if (!art) return;
+
+    lastTriggerBtn = btn;
+
+    if (art !== pendingArticle) {
+      pendingArticle = art;
+      injectedThisClick = false;
+    }
+    pendingAt = Date.now();
+    startPolling();
+  }
+
+  ['pointerdown', 'mousedown', 'click'].forEach(function (type) {
+    document.addEventListener(type, onTrigger, true);
+  });
+
+  /* ---------- 2. 媒体判断 ----------
+   * X 的视频在「未播放」状态下不挂载 <video>，
+   * 只渲染封面 + 播放按钮（data-testid="playButton"），
+   * 所以 playButton 也算视频/GIF 的标志。
+   */
+  var MEDIA_SEL = [
+    '[data-testid="videoComponent"]',
+    '[data-testid="videoPlayer"]',
+    '[data-testid="playButton"]',
+    'video'
+  ].join(',');
+
+  function tweetHasMedia(article) {
+    if (!article) return false;
+    return !!article.querySelector(MEDIA_SEL);
+  }
+
+  /* ---------- 3. 推文永久链接 ---------- */
+  function tweetPermalink(article) {
+    if (!article) return null;
+
+    var a = article.querySelector('a[href*="/status/"] time');
+    a = a ? a.closest('a') : null;
+
+    if (!a) {
+      var cands = article.querySelectorAll('a[href*="/status/"]');
+      for (var i = 0; i < cands.length; i++) {
+        if (/\/status\/\d+/.test(cands[i].getAttribute('href') || '')) {
+          a = cands[i];
+          break;
+        }
+      }
+    }
+    if (!a) return null;
+
+    var m = (a.getAttribute('href') || '').match(/\/([^\/]+)\/status\/(\d+)/);
+    return m ? 'https://x.com/' + m[1] + '/status/' + m[2] : null;
+  }
+
+  /* ---------- 4. 定位菜单容器（不依赖 testid / role） ----------
+   * 菜单本质是一簇图标 + 文字组成的竖长条：
+   * 先统计 svg 聚集度（不调 getBoundingClientRect，避免强制重排），
+   * 再只对少数候选做几何判断。
+   */
+  function findMenuContainer() {
+    if (!lastTriggerBtn || !document.contains(lastTriggerBtn)) return null;
+
+    var br = lastTriggerBtn.getBoundingClientRect();
+    var bcx = br.left + br.width / 2;
+    var bcy = br.top + br.height / 2;
+
+    var svgs = document.querySelectorAll('svg');
+    var tally = new Map();
+    for (var i = 0; i < svgs.length; i++) {
+      var p = svgs[i].parentElement;
+      for (var k = 0; k < 6 && p && p !== document.body; k++, p = p.parentElement) {
+        tally.set(p, (tally.get(p) || 0) + 1);
+      }
+    }
+
+    var best = null;
+    var bestScore = -Infinity;
+
+    tally.forEach(function (count, el) {
+      if (count < 4) return;
+      var r = el.getBoundingClientRect();
+      if (r.width < 150 || r.width > 480) return;
+      if (r.height < 100) return;
+      if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return;
+
+      var dx = r.left + r.width / 2 - bcx;
+      var dy = r.top + r.height / 2 - bcy;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 800) return;
+
+      var score = count * 120 - dist;
+      if (score > bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    });
+
+    return best;
+  }
+
+  function itemsIn(el) {
+    var out = [];
+    for (var i = 0; i < el.children.length; i++) {
+      var c = el.children[i];
+      if (c.querySelector('svg') && (c.textContent || '').trim()) out.push(c);
+    }
+    return out;
+  }
+
+  // 从容器往下钻，找到「菜单项」那一层
+  function resolveItems(box) {
+    var cur = box;
+    for (var depth = 0; depth < 4; depth++) {
+      var kids = itemsIn(cur);
+      if (kids.length >= 2) return { container: cur, items: kids };
+
+      var next = null;
+      var max = 0;
+      for (var i = 0; i < cur.children.length; i++) {
+        var n = cur.children[i].querySelectorAll('svg').length;
+        if (n > max) {
+          max = n;
+          next = cur.children[i];
+        }
+      }
+      if (!next || max < 2) break;
+      cur = next;
+    }
+    return null;
+  }
+
+  /* ---------- 5. 扫描 + 注入 ---------- */
+  function scan() {
+    if (!pendingArticle || injectedThisClick) return false;
+    if (Date.now() - pendingAt > 8000) return false;
+
+    var box = findMenuContainer();
+    if (!box) return false;
+
+    var loc = resolveItems(box);
+    if (!loc) return false;
+    if (loc.container.querySelector('[' + ITEM_ATTR + ']')) return false;
+
+    if (!tweetHasMedia(pendingArticle)) return false;
+
+    var tweetUrl = tweetPermalink(pendingArticle);
+    if (!tweetUrl) return false;
+
+    buildItem(loc.container, loc.items[loc.items.length - 1], tweetUrl);
+    injectedThisClick = true;
+    return true;
+  }
+
+  function startPolling() {
+    clearInterval(pollTimer);
+    var deadline = Date.now() + 8000;
+    scan();
+    pollTimer = setInterval(function () {
+      scan();
+      if (injectedThisClick || Date.now() > deadline) clearInterval(pollTimer);
+    }, 150);
+  }
+
+  /* ---------- 6. 克隆原生菜单项，做到像素级一致 ---------- */
+  var ICON_PATHS = [
+    'M11 3a1 1 0 0 1 2 0v9.17l2.59-2.58a1 1 0 1 1 1.41 1.41l-4.3 4.3a1 1 0 0 1-1.4 0l-4.3-4.3a1 1 0 0 1 1.41-1.41L11 12.17V3z',
+    'M4.5 16.5a1 1 0 0 1 1 1V19a.5.5 0 0 0 .5.5h12a.5.5 0 0 0 .5-.5v-1.5a1 1 0 1 1 2 0V19a2.5 2.5 0 0 1-2.5 2.5h-12A2.5 2.5 0 0 1 3.5 19v-1.5a1 1 0 0 1 1-1z'
+  ];
+
+  function buildItem(container, proto, tweetUrl) {
+    // 整块深拷贝原生菜单项：字体、行高、内边距、hover 全部沿用 X 自己的 class
+    var item = proto.cloneNode(true);
+
+    item.removeAttribute('id');
+    item.removeAttribute('data-testid');
+    item.removeAttribute('aria-haspopup');
+    item.removeAttribute('aria-expanded');
+    if (item.tagName === 'A') item.removeAttribute('href');
+    item.setAttribute(ITEM_ATTR, '1');
+    item.setAttribute('aria-label', '下载视频 / GIF');
+
+    // 换图标：保留原 svg 元素和它的类名（尺寸/颜色由此控制），只替换路径
+    var svg = item.querySelector('svg');
+    if (svg) {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      svg.setAttribute('fill', 'currentColor');
+      for (var i = 0; i < ICON_PATHS.length; i++) {
+        var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', ICON_PATHS[i]);
+        svg.appendChild(p);
+      }
+    }
+
+    // 换文字：保留第一个文本节点所在的 span 及其排版类名
+    var texts = [];
+    var walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, null, false);
+    var n;
+    while ((n = walker.nextNode())) texts.push(n);
+    if (texts.length) {
+      texts[0].nodeValue = '下载视频 / GIF';
+      for (var k = 1; k < texts.length; k++) texts[k].nodeValue = '';
+    }
+
+    item.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      window.open(
+        'https://twittervideodownloader.com/en/?' + PARAM + '=' + encodeURIComponent(tweetUrl),
+        '_blank',
+        'noopener,noreferrer'
+      );
+      copyText(tweetUrl);
+    });
+
+    item.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        item.click();
+      }
+    });
+
+    container.appendChild(item);
+    keepAlive(container, item);
+  }
+
+  // 被 React 抹掉时补回，限制次数避免来回抢
+  function keepAlive(container, item) {
+    if (container.__xdlMo) return;
+    var tries = 0;
+    var o = new MutationObserver(function () {
+      if (!document.contains(container) || tries > 20) {
+        o.disconnect();
+        return;
+      }
+      if (!container.contains(item)) {
+        tries++;
+        container.appendChild(item);
+      }
+    });
+    o.observe(container, { childList: true });
+    container.__xdlMo = o;
+    aliveContainers.push(container);
+  }
+
+  function pruneContainers() {
+    aliveContainers = aliveContainers.filter(function (c) {
+      if (document.contains(c)) return true;
+      if (c.__xdlMo) c.__xdlMo.disconnect();
+      return false;
+    });
+  }
+
+  /* ---------- 7. DOM 变化触发扫描（节流，避免卡顿） ---------- */
+  function scheduleScan() {
+    if (scanScheduled || !pendingArticle || injectedThisClick) return;
+    scanScheduled = true;
+    setTimeout(function () {
+      scanScheduled = false;
+      scan();
+    }, 90);
+  }
+
+  new MutationObserver(function () {
+    pruneContainers();
+    scheduleScan();
+  }).observe(document.body, { childList: true, subtree: true });
+
+  /* ---------- 小工具 ---------- */
+  function copyText(text) {
+    try {
+      if (typeof GM_setClipboard === 'function') {
+        GM_setClipboard(text, 'text');
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () {});
+      }
+    } catch (e) {}
+  }
+})();
