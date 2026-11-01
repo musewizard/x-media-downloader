@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         X 视频/GIF 一键下载（跳转 twittervideodownloader）
-// @namespace    local.x-media-downloader
+// @namespace    https://github.com/musewizard/x-media-downloader
 // @version      2.0.0
 // @description  在 X（Twitter）推文「⋯」菜单里加一项「下载视频 / GIF」，仅当该推文含视频或 GIF 时出现；点击自动打开 twittervideodownloader.com 并填好这条推文的链接
-// @author       -
+// @author       musewizard
+// @license      MIT
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://mobile.x.com/*
