@@ -8,8 +8,10 @@ Only appears when the tweet contains a video or GIF.
 
 ## Install
 
-1. Install [Tampermonkey]()
-2. Open [x-media-downloader.user.js](https://raw.githubusercontent.com/musewizard/x-media-downloader/main/x-media-downloader.user.js) and install
+1. Install [Tampermonkey](https://www.tampermonkey.net/)
+2. Open the [script page on Greasy Fork](https://greasyfork.org/en/scripts/603275-x-%E8%A7%86%E9%A2%91-gif-%E4%B8%80%E9%94%AE%E4%B8%8B%E8%BD%BD-%E8%B7%B3%E8%BD%AC-twittervideodownloader) and click "Install this script"
+
+If you would rather skip Greasy Fork, install [the file directly](https://raw.githubusercontent.com/musewizard/x-media-downloader/main/x-media-downloader.user.js).
 
 ## Notes
 

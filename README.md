@@ -8,8 +8,10 @@
 
 ## 安装
 
-1. 浏览器装 [Tampermonkey]()
-2. 打开 [x-media-downloader.user.js](https://raw.githubusercontent.com/musewizard/x-media-downloader/main/x-media-downloader.user.js)，点安装
+1. 浏览器装 [Tampermonkey](https://www.tampermonkey.net/)
+2. 打开 [Greasy Fork 脚本页](https://greasyfork.org/zh-CN/scripts/603275-x-%E8%A7%86%E9%A2%91-gif-%E4%B8%80%E9%94%AE%E4%B8%8B%E8%BD%BD-%E8%B7%B3%E8%BD%AC-twittervideodownloader)，点「安装此脚本」
+
+不想走 Greasy Fork 的话，也可以直接装 [这份文件](https://raw.githubusercontent.com/musewizard/x-media-downloader/main/x-media-downloader.user.js)。
 
 ## 说明
 
