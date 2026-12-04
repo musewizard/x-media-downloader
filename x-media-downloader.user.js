@@ -1,15 +1,15 @@
 // ==UserScript==
-// @name         X 视频/GIF 一键下载（跳转 twittervideodownloader）
+// @name         X 视频/GIF 一键下载（跳转 Tomako）
 // @namespace    https://github.com/musewizard/x-media-downloader
-// @version      2.0.0
-// @description  在 X（Twitter）推文「⋯」菜单里加一项「下载视频 / GIF」，仅当该推文含视频或 GIF 时出现；点击自动打开 twittervideodownloader.com 并填好这条推文的链接
+// @version      2.1.0
+// @description  在 X（Twitter）推文「⋯」菜单里加一项「下载视频 / GIF」，仅当该推文含视频或 GIF 时出现；点击自动打开 tomako.ai 并填好这条推文的链接
 // @author       musewizard
 // @license      MIT
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://mobile.x.com/*
 // @match        https://mobile.twitter.com/*
-// @match        https://twittervideodownloader.com/*
+// @match        https://tomako.ai/*
 // @run-at       document-idle
 // @grant        GM_setClipboard
 // @noframes
@@ -18,15 +18,26 @@
 (function () {
   'use strict';
 
-  var DOWNLOADER_HOST = 'twittervideodownloader.com';
+  var DOWNLOADER_HOST = 'tomako.ai';
+  var TOOL_URL = 'https://tomako.ai/zh/tools/twitter-gif-downloader';
   var PARAM = 'xdl';
 
   /* =========================================================
    * 下载站：读取链接 → 填表 → 提交
+   * tomako.ai 是 React 受控表单（无 action），直接改 input.value
+   * React 收不到变更，必须走原生 setter 再派发 input 事件。
    * =======================================================*/
   if (location.hostname.replace(/^www\./, '') === DOWNLOADER_HOST) {
     autoFillDownloader();
     return;
+  }
+
+  function setNativeValue(input, value) {
+    var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (desc && desc.set) desc.set.call(input, value);
+    else input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   function autoFillDownloader() {
@@ -36,28 +47,36 @@
     } catch (e) {}
     if (!tweetUrl) return;
 
-    // 清掉地址栏参数，避免刷新后重复提交
-    try {
-      var u = new URL(location.href);
-      u.searchParams.delete(PARAM);
-      history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
-    } catch (e) {}
-
     var tries = 0;
     (function attempt() {
-      var input = document.getElementById('tweetURL');
-      var form = document.getElementById('myForm');
-      if (input && form) {
-        input.focus();
-        input.value = tweetUrl;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
+      var input =
+        document.getElementById('twitter-url') ||
+        document.querySelector('input[placeholder*="twitter.com"]') ||
+        document.querySelector('input[placeholder*="x.com"]');
+
+      if (input) {
+        setNativeValue(input, tweetUrl);
+        // 等一帧让受控组件回写状态，再提交
         setTimeout(function () {
-          var btn = document.getElementById('submitBtn');
-          if (btn) btn.click();
-          else if (form.requestSubmit) form.requestSubmit();
-          else form.submit();
-        }, 250);
+          var form = input.closest('form');
+          var btn =
+            (form && form.querySelector('button[type="submit"]')) ||
+            document.querySelector('button[type="submit"]');
+
+          if (btn) {
+            btn.click();
+          } else {
+            input.dispatchEvent(
+              new KeyboardEvent('keydown', {
+                key: 'Enter',
+                code: 'Enter',
+                keyCode: 13,
+                which: 13,
+                bubbles: true
+              })
+            );
+          }
+        }, 300);
         return;
       }
       if (++tries < 60) setTimeout(attempt, 200);
@@ -303,7 +322,7 @@
     item.addEventListener('click', function (ev) {
       ev.preventDefault();
       window.open(
-        'https://twittervideodownloader.com/en/?' + PARAM + '=' + encodeURIComponent(tweetUrl),
+        TOOL_URL + '?' + PARAM + '=' + encodeURIComponent(tweetUrl),
         '_blank',
         'noopener,noreferrer'
       );

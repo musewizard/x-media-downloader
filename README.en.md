@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Adds an entry to the "⋯" menu on X (Twitter). Clicking it opens twittervideodownloader with the tweet URL already filled in and submitted.
+Adds an entry to the "⋯" menu on X (Twitter). Clicking it opens Tomako's tweet downloader with the tweet URL already filled in and submitted.
 
 Only appears when the tweet contains a video or GIF.
 
@@ -21,7 +21,7 @@ A few things worth knowing:
 
 - Videos are not mounted as `<video>` until played, so `[data-testid="playButton"]` is checked as well
 - The menu container has no stable testid; it is located by icon clustering and distance from the "⋯" button
-- The downloader uses a POST form, so the script also matches its domain and fills and submits the form from there
+- The downloader is a React controlled form, so `input.value` alone does not update its state; the script also matches that domain and writes through the native setter before submitting
 
 ## Limitations
 
