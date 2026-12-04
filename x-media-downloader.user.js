@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X 视频/GIF 一键下载（跳转 Tomako）
 // @namespace    https://github.com/musewizard/x-media-downloader
-// @version      2.1.0
+// @version      2.1.1
 // @description  在 X（Twitter）推文「⋯」菜单里加一项「下载视频 / GIF」，仅当该推文含视频或 GIF 时出现；点击自动打开 tomako.ai 并填好这条推文的链接
 // @author       musewizard
 // @license      MIT
@@ -24,8 +24,9 @@
 
   /* =========================================================
    * 下载站：读取链接 → 填表 → 提交
-   * tomako.ai 是 React 受控表单（无 action），直接改 input.value
-   * React 收不到变更，必须走原生 setter 再派发 input 事件。
+   * tomako.ai 是 React 受控表单（无 action）：
+   * 1) 直接改 input.value 不会触发 onChange，要走原生 setter + input 事件
+   * 2) 必须在 hydrate 之后写入，否则会被组件状态覆盖成空值
    * =======================================================*/
   if (location.hostname.replace(/^www\./, '') === DOWNLOADER_HOST) {
     autoFillDownloader();
@@ -47,40 +48,83 @@
     } catch (e) {}
     if (!tweetUrl) return;
 
-    var tries = 0;
-    (function attempt() {
-      var input =
-        document.getElementById('twitter-url') ||
-        document.querySelector('input[placeholder*="twitter.com"]') ||
-        document.querySelector('input[placeholder*="x.com"]');
-
-      if (input) {
-        setNativeValue(input, tweetUrl);
-        // 等一帧让受控组件回写状态，再提交
-        setTimeout(function () {
-          var form = input.closest('form');
-          var btn =
-            (form && form.querySelector('button[type="submit"]')) ||
-            document.querySelector('button[type="submit"]');
-
-          if (btn) {
-            btn.click();
-          } else {
-            input.dispatchEvent(
-              new KeyboardEvent('keydown', {
-                key: 'Enter',
-                code: 'Enter',
-                keyCode: 13,
-                which: 13,
-                bubbles: true
-              })
-            );
-          }
-        }, 300);
+    var waited = 0;
+    (function waitReady() {
+      var input = findUrlInput();
+      // 必须等 React 真正挂到这个节点上（__reactProps*）。
+      // 提前写入的值会在 hydrate 时被组件的空状态覆盖，提交就成了空表单。
+      if (input && (reactReady(input) || waited > 60)) {
+        fillThenSubmit(tweetUrl, 0);
         return;
       }
-      if (++tries < 60) setTimeout(attempt, 200);
+      if (++waited < 150) setTimeout(waitReady, 100);
     })();
+  }
+
+  function findUrlInput() {
+    return (
+      document.getElementById('twitter-url') ||
+      document.querySelector('input[placeholder*="twitter.com"]') ||
+      document.querySelector('input[placeholder*="x.com"]')
+    );
+  }
+
+  // React 会在 DOM 节点上挂 __reactProps$xxx / __reactFiber$xxx
+  function reactReady(el) {
+    if (!el) return false;
+    var keys = Object.keys(el);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (k.indexOf('__reactProps') === 0 || k.indexOf('__reactFiber') === 0) return true;
+    }
+    return false;
+  }
+
+  function submitForm(input) {
+    var form = input.closest('form');
+    var btn =
+      (form && form.querySelector('button[type="submit"]')) ||
+      document.querySelector('button[type="submit"]');
+
+    if (btn) {
+      btn.click();
+      return;
+    }
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        bubbles: true
+      })
+    );
+  }
+
+  // 写入后确认值没被状态覆盖、节点没被替换，稳住了再提交
+  function fillThenSubmit(url, round) {
+    var input = findUrlInput();
+    if (!input) {
+      if (round < 60) setTimeout(function () { fillThenSubmit(url, round + 1); }, 100);
+      return;
+    }
+
+    setNativeValue(input, url);
+
+    setTimeout(function () {
+      var now = findUrlInput();
+
+      // hydrate 把整个节点换掉了，之前的写入作废，重来
+      if (now && now !== input) {
+        if (round < 60) fillThenSubmit(url, round + 1);
+        return;
+      }
+      if (input.value !== url) {
+        if (round < 8) fillThenSubmit(url, round + 1);
+        return;
+      }
+      submitForm(input);
+    }, 250);
   }
 
   /* =========================================================
