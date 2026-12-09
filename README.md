@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-给 X（Twitter）的推文「⋯」菜单加一项，点了直接跳到 Tomako 的推文下载工具，链接自动填好并提交。
+给 X（Twitter）的推文「⋯」菜单加一项，点了直接跳到下载站，链接自动填好并提交。GIF 走 [Tomako](https://tomako.ai/zh/tools/twitter-gif-downloader)，视频走 [Twitter Video Downloader](https://twittervideodownloader.com/en/)，按推文内容自动选。
 
 只在推文含视频或 GIF 时出现，其他推文的菜单和原来一样。
 
@@ -20,8 +20,9 @@
 实现上几个值得记的点：
 
 - 视频在未播放状态下不挂载 `<video>`，只渲染封面加播放按钮，所以判断媒体时把 `[data-testid="playButton"]` 也算进去
+- GIF 和视频在 DOM 里都是 `<video>`，靠缩略图路径区分：GIF 是 `tweet_video_thumb`，视频是 `amplify_video_thumb`
 - 菜单容器没有稳定的 testid，靠图标聚集程度和相对「⋯」按钮的距离来定位
-- 下载站是 React 受控表单，直接改 `input.value` 不会触发状态更新，所以脚本同时匹配它的域名，用原生 setter 写入再点提交
+- Tomako 是 React 受控表单，直接改 `input.value` 不会触发状态更新，要用原生 setter 写入；Twitter Video Downloader 是普通 POST 表单，填完点提交即可
 
 ## 已知限制
 

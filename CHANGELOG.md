@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2.2.0
+
+- 按媒体类型自动选站：GIF 走 tomako.ai，视频走 twittervideodownloader
+- 菜单项文案随类型变化（「下载 GIF」/「下载视频」）
+- 恢复 twittervideodownloader 的填表逻辑，两个站分别处理
+
 ## 2.1.1
 
 - 修复下载站输入框被 React hydration 覆盖，导致提交空表单

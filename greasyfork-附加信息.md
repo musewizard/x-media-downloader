@@ -1,14 +1,14 @@
 ## 用法
 
-打开任意含视频或 GIF 的推文，点右上角的「⋯」，菜单底部会多出一项「下载视频 / GIF」。
+打开任意含视频或 GIF 的推文，点右上角的「⋯」，菜单底部会多出一项。
 
-点它会在新标签页打开 [Tomako 的推文下载工具](https://tomako.ai/zh/tools/twitter-gif-downloader)，推文链接已经填好并自动提交，页面直接列出可下载的文件。
+GIF 推文显示「下载 GIF」，点它跳到 [Tomako](https://tomako.ai/zh/tools/twitter-gif-downloader)；视频推文显示「下载视频」，跳到 [Twitter Video Downloader](https://twittervideodownloader.com/en/)。两个站都会自动填好链接并提交，页面直接列出可下载的文件。
 
 推文里没有视频或 GIF 时，这一项不会出现。
 
 ## 说明
 
-下载由 Tomako 完成，脚本只负责把链接带过去。视频文件不经过脚本，也不经过任何中间服务器。
+下载由上面两个站完成，脚本只负责把链接带过去。视频文件不经过脚本，也不经过任何中间服务器。
 
 菜单项是克隆原生菜单项改的，字体、间距、hover 都沿用 X 自己的样式。
 
@@ -23,6 +23,8 @@
 - X 前端改动后可能失效。如果菜单里不再出现这一项，通常是页面结构变了
 
 ## 更新记录
+
+**2.2.0** 按媒体类型自动选站：GIF 走 tomako，视频走 twittervideodownloader
 
 **2.1.1** 修复输入框被 hydration 覆盖导致提交空表单
 

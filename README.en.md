@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Adds an entry to the "⋯" menu on X (Twitter). Clicking it opens Tomako's tweet downloader with the tweet URL already filled in and submitted.
+Adds an entry to the "⋯" menu on X (Twitter). Clicking it opens a downloader with the tweet URL already filled in and submitted. GIFs go to [Tomako](https://tomako.ai/zh/tools/twitter-gif-downloader), videos go to [Twitter Video Downloader](https://twittervideodownloader.com/en/).
 
 Only appears when the tweet contains a video or GIF.
 
@@ -20,8 +20,9 @@ The menu entry is a deep clone of a native one, so typography, spacing and hover
 A few things worth knowing:
 
 - Videos are not mounted as `<video>` until played, so `[data-testid="playButton"]` is checked as well
+- GIFs and videos are both `<video>` in the DOM; they are told apart by the thumbnail path, `tweet_video_thumb` for GIFs and `amplify_video_thumb` for videos
 - The menu container has no stable testid; it is located by icon clustering and distance from the "⋯" button
-- The downloader is a React controlled form, so `input.value` alone does not update its state; the script also matches that domain and writes through the native setter before submitting
+- Tomako is a React controlled form, so the value has to be written through the native setter; Twitter Video Downloader is a plain POST form and only needs a click
 
 ## Limitations
 

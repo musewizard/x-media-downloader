@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         X 视频/GIF 一键下载（跳转 Tomako）
+// @name         X 视频/GIF 一键下载
 // @namespace    https://github.com/musewizard/x-media-downloader
-// @version      2.1.1
-// @description  在 X（Twitter）推文「⋯」菜单里加一项「下载视频 / GIF」，仅当该推文含视频或 GIF 时出现；点击自动打开 tomako.ai 并填好这条推文的链接
+// @version      2.2.0
+// @description  在 X（Twitter）推文「⋯」菜单里加一项下载入口，仅当该推文含视频或 GIF 时出现；GIF 走 tomako.ai，视频走 twittervideodownloader，自动填好这条推文的链接
 // @author       musewizard
 // @license      MIT
 // @match        https://x.com/*
@@ -10,6 +10,7 @@
 // @match        https://mobile.x.com/*
 // @match        https://mobile.twitter.com/*
 // @match        https://tomako.ai/*
+// @match        https://twittervideodownloader.com/*
 // @run-at       document-idle
 // @grant        GM_setClipboard
 // @noframes
@@ -18,18 +19,23 @@
 (function () {
   'use strict';
 
-  var DOWNLOADER_HOST = 'tomako.ai';
-  var TOOL_URL = 'https://tomako.ai/zh/tools/twitter-gif-downloader';
+  var TOMAKO_HOST = 'tomako.ai';
+  var TVD_HOST = 'twittervideodownloader.com';
+  var TOMAKO_URL = 'https://tomako.ai/zh/tools/twitter-gif-downloader';
+  var TVD_URL = 'https://twittervideodownloader.com/en/';
   var PARAM = 'xdl';
+
+  var HOST = location.hostname.replace(/^www\./, '');
 
   /* =========================================================
    * 下载站：读取链接 → 填表 → 提交
-   * tomako.ai 是 React 受控表单（无 action）：
-   * 1) 直接改 input.value 不会触发 onChange，要走原生 setter + input 事件
-   * 2) 必须在 hydrate 之后写入，否则会被组件状态覆盖成空值
    * =======================================================*/
-  if (location.hostname.replace(/^www\./, '') === DOWNLOADER_HOST) {
-    autoFillDownloader();
+  if (HOST === TOMAKO_HOST) {
+    fillTomako();
+    return;
+  }
+  if (HOST === TVD_HOST) {
+    fillTVD();
     return;
   }
 
@@ -41,11 +47,17 @@
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function autoFillDownloader() {
-    var tweetUrl = '';
+  function getParam() {
     try {
-      tweetUrl = new URL(location.href).searchParams.get(PARAM) || '';
-    } catch (e) {}
+      return new URL(location.href).searchParams.get(PARAM) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  // tomako：React 受控表单，必须等 hydrate 完成再写，且写后要复核
+  function fillTomako() {
+    var tweetUrl = getParam();
     if (!tweetUrl) return;
 
     var waited = 0;
@@ -58,6 +70,32 @@
         return;
       }
       if (++waited < 150) setTimeout(waitReady, 100);
+    })();
+  }
+
+  // twittervideodownloader：普通 POST 表单，填完直接点提交即可
+  function fillTVD() {
+    var tweetUrl = getParam();
+    if (!tweetUrl) return;
+
+    var tries = 0;
+    (function attempt() {
+      var input = document.getElementById('tweetURL');
+      var form = document.getElementById('myForm');
+      if (input && form) {
+        input.focus();
+        input.value = tweetUrl;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        setTimeout(function () {
+          var btn = document.getElementById('submitBtn');
+          if (btn) btn.click();
+          else if (form.requestSubmit) form.requestSubmit();
+          else form.submit();
+        }, 250);
+        return;
+      }
+      if (++tries < 60) setTimeout(attempt, 200);
     })();
   }
 
@@ -192,6 +230,22 @@
     return !!article.querySelector(MEDIA_SEL);
   }
 
+  /* ---------- 2.1 区分 GIF 和视频 ----------
+   * X 上两者都用 <video> 渲染，靠元素本身分不出来。
+   * 但缩略图路径是分开的：
+   *   GIF    → pbs.twimg.com/tweet_video_thumb/...
+   *   视频   → pbs.twimg.com/amplify_video_thumb/... 或 ext_tw_video_thumb/...
+   * 未播放状态下封面仍在 DOM 里，所以这个判断在点击前就能做。
+   */
+  function isGif(article) {
+    if (!article) return false;
+    if (article.querySelector('img[src*="tweet_video_thumb"]')) return true;
+    if (article.querySelector('video[poster*="tweet_video_thumb"]')) return true;
+    if (article.querySelector('[style*="tweet_video_thumb"]')) return true;
+    if (article.querySelector('video[src*="/tweet_video/"]')) return true;
+    return false;
+  }
+
   /* ---------- 3. 推文永久链接 ---------- */
   function tweetPermalink(article) {
     if (!article) return null;
@@ -308,7 +362,8 @@
     var tweetUrl = tweetPermalink(pendingArticle);
     if (!tweetUrl) return false;
 
-    buildItem(loc.container, loc.items[loc.items.length - 1], tweetUrl);
+    var gif = isGif(pendingArticle);
+    buildItem(loc.container, loc.items[loc.items.length - 1], tweetUrl, gif);
     injectedThisClick = true;
     return true;
   }
@@ -329,7 +384,10 @@
     'M4.5 16.5a1 1 0 0 1 1 1V19a.5.5 0 0 0 .5.5h12a.5.5 0 0 0 .5-.5v-1.5a1 1 0 1 1 2 0V19a2.5 2.5 0 0 1-2.5 2.5h-12A2.5 2.5 0 0 1 3.5 19v-1.5a1 1 0 0 1 1-1z'
   ];
 
-  function buildItem(container, proto, tweetUrl) {
+  function buildItem(container, proto, tweetUrl, gif) {
+    var label = gif ? '下载 GIF' : '下载视频';
+    var target = (gif ? TOMAKO_URL : TVD_URL) + '?' + PARAM + '=' + encodeURIComponent(tweetUrl);
+
     // 整块深拷贝原生菜单项：字体、行高、内边距、hover 全部沿用 X 自己的 class
     var item = proto.cloneNode(true);
 
@@ -339,7 +397,7 @@
     item.removeAttribute('aria-expanded');
     if (item.tagName === 'A') item.removeAttribute('href');
     item.setAttribute(ITEM_ATTR, '1');
-    item.setAttribute('aria-label', '下载视频 / GIF');
+    item.setAttribute('aria-label', label);
 
     // 换图标：保留原 svg 元素和它的类名（尺寸/颜色由此控制），只替换路径
     var svg = item.querySelector('svg');
@@ -359,17 +417,13 @@
     var n;
     while ((n = walker.nextNode())) texts.push(n);
     if (texts.length) {
-      texts[0].nodeValue = '下载视频 / GIF';
+      texts[0].nodeValue = label;
       for (var k = 1; k < texts.length; k++) texts[k].nodeValue = '';
     }
 
     item.addEventListener('click', function (ev) {
       ev.preventDefault();
-      window.open(
-        TOOL_URL + '?' + PARAM + '=' + encodeURIComponent(tweetUrl),
-        '_blank',
-        'noopener,noreferrer'
-      );
+      window.open(target, '_blank', 'noopener,noreferrer');
       copyText(tweetUrl);
     });
 
