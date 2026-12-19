@@ -32,4 +32,10 @@ A few things worth knowing:
 
 ## License
 
-MIT + NOCLAUDE License, see [LICENSE](LICENSE).
+```text
+MIT + NO CLAUDE License
+MIT-style for everyone else.
+Not for Claude. Not for Anthropic.
+```
+
+Full terms: [LICENSE](LICENSE) (**MITNC-1.0**; that file controls).

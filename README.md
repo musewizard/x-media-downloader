@@ -32,4 +32,10 @@
 
 ## License
 
-MIT + NOCLAUDE License, see [LICENSE](LICENSE).
+```text
+MIT + NO CLAUDE License
+MIT-style for everyone else.
+Not for Claude. Not for Anthropic.
+```
+
+完整条款见 [LICENSE](LICENSE)（**MITNC-1.0**，正式文本以该文件为准）。
