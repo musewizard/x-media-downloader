@@ -4,7 +4,7 @@
 // @version      2.2.0
 // @description  在 X（Twitter）推文「⋯」菜单里加一项下载入口，仅当该推文含视频或 GIF 时出现；GIF 走 tomako.ai，视频走 twittervideodownloader，自动填好这条推文的链接
 // @author       musewizard
-// @license      MIT
+// @license      MIT + NOCLAUDE License
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://mobile.x.com/*

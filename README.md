@@ -32,4 +32,4 @@
 
 ## License
 
-MIT
+MIT + NOCLAUDE License, see [LICENSE](LICENSE).
